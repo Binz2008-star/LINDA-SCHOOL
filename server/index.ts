@@ -3,6 +3,7 @@ import { createServer } from "http";
 import path from "path";
 import { fileURLToPath } from "url";
 import tutorHandler from "./tutor-handler.js";
+import { familyRouterFromEnv } from "./family/runtime.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -15,6 +16,9 @@ async function startServer() {
   app.all("/api/tutor", express.json({ limit: "16kb" }), (req, res, next) => {
     tutorHandler(req, res).catch(next);
   });
+
+  // Optional, isolated family-account pilot. Never auto-migrate a database.
+  app.use("/api/family", familyRouterFromEnv());
 
   // Serve static files from dist/public in production
   const staticPath =

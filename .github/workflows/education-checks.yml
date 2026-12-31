@@ -1,0 +1,36 @@
+name: Education pilot checks
+on:
+  push:
+    branches: [dot/education-foundation]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: education-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      FAMILY_ACCOUNTS_ENABLED: 'false'
+      TUTOR_REMOTE_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Install pinned pnpm
+        run: npm install --global pnpm@10.4.1
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Embedded database and service tests
+        run: pnpm test
+      - name: Type check
+        run: pnpm check
+      - name: Build
+        run: pnpm build

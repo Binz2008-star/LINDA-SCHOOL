@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { hashPassword, newSessionToken, sha256, verifyPassword } from './security.js';
 
+import { actorTransaction } from './actor-transaction.js';
+
 const PUBLIC_FIELDS = 'id, username, nickname, role, learning_level';
 export class FamilyStore {
   constructor(db) { this.db = db; }
@@ -63,22 +65,29 @@ export class FamilyStore {
     await this.db.query('DELETE FROM linda_school.sessions WHERE token_hash=$1', [sha256(token)]);
   }
   async children(parentId) {
-    const result = await this.db.query(
-      `SELECT a.id,a.username,a.nickname,a.learning_level,
-         COUNT(at.attempt_id)::int AS attempts,COUNT(DISTINCT at.lesson_id)::int AS lessons_completed
-       FROM linda_school.accounts a LEFT JOIN linda_school.lesson_attempts at ON at.child_id=a.id
-       WHERE a.parent_id=$1 AND a.role='child' GROUP BY a.id ORDER BY a.created_at,a.id LIMIT 50`, [parentId],
-    );
-    return result.rows;
+    return actorTransaction(this.db, parentId, async db => {
+      const result = await db.query(
+        `SELECT a.id,a.username,a.nickname,a.learning_level,
+           COUNT(at.attempt_id)::int AS attempts,COUNT(DISTINCT at.lesson_id)::int AS lessons_completed
+         FROM linda_school.accounts a LEFT JOIN linda_school.lesson_attempts at ON at.child_id=a.id
+         WHERE a.parent_id=$1 AND a.role='child' GROUP BY a.id ORDER BY a.created_at,a.id LIMIT 50`, [parentId],
+      );
+      return result.rows;
+    });
   }
   async childProgress(parentId, childId) {
-    const owned = await this.db.query(
-      "SELECT id FROM linda_school.accounts WHERE id=$1 AND parent_id=$2 AND role='child'", [childId,parentId],
-    );
-    return owned.rows.length ? this.progress(childId) : null;
+    return actorTransaction(this.db, parentId, async db => {
+      const owned = await db.query(
+        "SELECT id FROM linda_school.accounts WHERE id=$1 AND parent_id=$2 AND role='child'", [childId,parentId],
+      );
+      return owned.rows.length ? this.progressRows(db, childId) : null;
+    });
   }
   async progress(childId) {
-    const result = await this.db.query(
+    return actorTransaction(this.db, childId, db => this.progressRows(db, childId));
+  }
+  async progressRows(db, childId) {
+    const result = await db.query(
       `SELECT lesson_id, COUNT(*)::int AS attempts, MAX(correct)::int AS best_correct,
        MAX(total)::int AS total, MAX(submitted_at) AS last_attempt
        FROM linda_school.lesson_attempts WHERE child_id=$1 GROUP BY lesson_id ORDER BY lesson_id LIMIT 100`, [childId],
@@ -86,19 +95,21 @@ export class FamilyStore {
     return result.rows;
   }
   async recordAttempt(childId, attemptId, lessonId, grade) {
-    const inserted = await this.db.query(
-      `INSERT INTO linda_school.lesson_attempts(child_id,attempt_id,lesson_id,correct,total)
-       VALUES($1,$2,$3,$4,$5) ON CONFLICT(child_id,attempt_id) DO NOTHING
-       RETURNING attempt_id,lesson_id,correct,total,submitted_at`,
-      [childId,attemptId,lessonId,grade.correct,grade.total],
-    );
-    if (inserted.rows.length) return { record: inserted.rows[0], replayed: false };
-    const existing = await this.db.query(
-      'SELECT attempt_id,lesson_id,correct,total,submitted_at FROM linda_school.lesson_attempts WHERE child_id=$1 AND attempt_id=$2',
-      [childId,attemptId],
-    );
-    const record = existing.rows[0];
-    if (!record || record.lesson_id !== lessonId) return { conflict: true };
-    return { record, replayed: true };
+    return actorTransaction(this.db, childId, async db => {
+      const inserted = await db.query(
+        `INSERT INTO linda_school.lesson_attempts(child_id,attempt_id,lesson_id,correct,total)
+         VALUES($1,$2,$3,$4,$5) ON CONFLICT(child_id,attempt_id) DO NOTHING
+         RETURNING attempt_id,lesson_id,correct,total,submitted_at`,
+        [childId,attemptId,lessonId,grade.correct,grade.total],
+      );
+      if (inserted.rows.length) return { record: inserted.rows[0], replayed: false };
+      const existing = await db.query(
+        'SELECT attempt_id,lesson_id,correct,total,submitted_at FROM linda_school.lesson_attempts WHERE child_id=$1 AND attempt_id=$2',
+        [childId,attemptId],
+      );
+      const record = existing.rows[0];
+      if (!record || record.lesson_id !== lessonId) return { conflict: true };
+      return { record, replayed: true };
+    });
   }
 }

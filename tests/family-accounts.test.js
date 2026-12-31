@@ -11,6 +11,7 @@ import { familyRouterFromEnv } from '../server/family/runtime.js';
 import { publicLessons, gradeLesson } from '../server/family/catalog.js';
 
 const migration = await readFile(new URL('../migrations/001_family_accounts.sql', import.meta.url), 'utf8');
+const rlsMigration = await readFile(new URL('../migrations/002_attempt_rls.sql', import.meta.url), 'utf8');
 const origin = 'https://school.test';
 const parentSecret = 'test-only-passphrase-parent';
 const childSecret = 'test-only-passphrase-child';
@@ -48,6 +49,8 @@ test('PostgreSQL schema and real HTTP family flows isolate accounts, grade and d
   const db = new PGlite();
   await db.exec(migration);
   await db.exec(migration); // additive migration is repeatable on the pilot database
+  await db.exec(rlsMigration);
+  await db.exec(rlsMigration);
   const store = new FamilyStore(db);
   const guardianA = await store.createParent({ username: 'guardian_a', nickname: 'Guardian A', password: parentSecret });
   const guardianB = await store.createParent({ username: 'guardian_b', nickname: 'Guardian B', password: parentSecret });

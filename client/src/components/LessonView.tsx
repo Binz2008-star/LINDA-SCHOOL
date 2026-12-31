@@ -1,5 +1,6 @@
 import { useLang } from '@/contexts/LangContext';
 import { useSpeech } from '@/hooks/useSpeech';
+import { requestTutor, tutorLevel } from '@/lib/tutorClient';
 import {
   LearnerProfile,
   SchoolLesson,
@@ -42,20 +43,10 @@ async function getTutorExplanation(
 ): Promise<string> {
   const question = lesson.questions[questionIndex];
   try {
-    const res = await fetch('/api/tutor', {
-      method: 'POST',
-      signal,
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        learner: { nameAr: learner.nameAr, age: learner.age, gender: learner.gender, interestAr: learner.interestAr },
-        lesson: { title: lesson.title, subject: SUBJECTS[lesson.subject].label },
-        question,
-        selectedIndex,
-      }),
-    });
-    if (!res.ok) throw new Error('unavailable');
-    const data = await res.json() as { explanation?: string };
-    return data.explanation?.trim() || question.explanation;
+    return await requestTutor({
+      question, selectedIndex, subject: lesson.subject, title: lesson.title,
+      language: 'ar', level: tutorLevel(learner.age),
+    }, signal);
   } catch {
     return question.explanation;
   }

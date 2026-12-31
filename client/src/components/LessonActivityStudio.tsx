@@ -7,7 +7,6 @@ import {
   ChevronLeft,
   Eraser,
   Lightbulb,
-  Loader2,
   Palette,
   PenLine,
   RefreshCw,
@@ -196,31 +195,6 @@ function seededShuffle<T>(values: T[], seedText: string): T[] {
     [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
   }
   return result;
-}
-
-async function requestWritingFeedback(learner: LearnerProfile, lesson: SchoolLesson, response: string): Promise<string> {
-  try {
-    const apiResponse = await fetch('/api/tutor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        mode: 'writing-feedback',
-        learner: {
-          nameAr: learner.nameAr,
-          age: learner.age,
-          gender: learner.gender,
-          interestAr: learner.interestAr,
-        },
-        lesson: { title: lesson.title, subject: lesson.subject },
-        response,
-      }),
-    });
-    if (!apiResponse.ok) throw new Error('feedback unavailable');
-    const data = await apiResponse.json() as { explanation?: string };
-    return data.explanation?.trim() || 'كتابتك توضح أنك حاولت التعبير بطريقتك. راجع الفكرة وأضف مثالاً واحداً يجعلها أوضح.';
-  } catch {
-    return 'أحسنت لأنك عبّرت بطريقتك. اقرأ ما كتبت مرة أخرى، ثم أضف مثالاً صغيراً يوضح الفكرة أكثر.';
-  }
 }
 
 function BuildActivity({ learner, lesson, onDone }: { learner: LearnerProfile; lesson: SchoolLesson; onDone: () => void }) {
@@ -429,22 +403,21 @@ function WritingActivity({ learner, lesson, onDone }: { learner: LearnerProfile;
   });
   const [hasInk, setHasInk] = useState(false);
   const [feedback, setFeedback] = useState('');
-  const [loading, setLoading] = useState(false);
   const { speak, isSupported } = useSpeech();
   const ready = learner.id === 'noah' ? hasInk : text.trim().length >= task.minimum;
 
-  const submit = async () => {
+  const submit = () => {
     if (!ready) return;
     if (learner.id === 'noah') {
       speak(`أحسنت يا ${learner.nameAr}. حاولت الكتابة بيدك وهذا هو المهم.`, { lang: 'ar', rate: 0.82 });
       setFeedback('ممتاز — المحاولة باليد تبني الذاكرة الحركية للحرف أو الرقم.');
       return;
     }
-    try { localStorage.setItem(storageKey, text.trim()); } catch { /* keep the lesson usable */ }
-    setLoading(true);
-    const result = await requestWritingFeedback(learner, lesson, text.trim());
+    let saved = false;
+    try { localStorage.setItem(storageKey, text.trim()); saved = true; } catch { /* keep the lesson usable */ }
+    const result = (saved ? 'حُفظت محاولتك على هذا الجهاز. ' : 'تعذر حفظ محاولتك على هذا الجهاز. ') +
+      'راجع فكرتك مع ولي أمرك، ثم أضف مثالاً يوضحها. لم تُرسل كتابتك إلى خدمة ذكاء اصطناعي.';
     setFeedback(result);
-    setLoading(false);
     speak(result, { lang: 'ar', rate: 0.8 });
   };
 
@@ -468,12 +441,12 @@ function WritingActivity({ learner, lesson, onDone }: { learner: LearnerProfile;
           </div>
         )}
 
-        {feedback && <div className={`mt-5 rounded-2xl ${learner.theme.light} ${learner.theme.border} border p-5`}><h3 className={`font-black ${learner.theme.text} arabic-text flex items-center gap-2`}><Sparkles className="w-5 h-5" /> ملاحظات بابا المعلم</h3><p className="mt-3 leading-loose text-gray-800 arabic-text">{feedback}</p></div>}
+        {feedback && <div className={`mt-5 rounded-2xl ${learner.theme.light} ${learner.theme.border} border p-5`}><h3 className={`font-black ${learner.theme.text} arabic-text flex items-center gap-2`}><Sparkles className="w-5 h-5" /> مراجعة ذاتية</h3><p className="mt-3 leading-loose text-gray-800 arabic-text">{feedback}</p></div>}
 
         <div className="mt-6 flex flex-col sm:flex-row gap-3">
           {!feedback ? (
-            <button type="button" disabled={!ready || loading} onClick={submit} className={`flex-1 min-h-[52px] rounded-xl bg-gradient-to-r ${learner.theme.gradient} text-white font-black arabic-text disabled:opacity-40 flex items-center justify-center gap-2`}>
-              {loading ? <><Loader2 className="w-5 h-5 animate-spin" /> بابا المعلم يقرأ كتابتك...</> : 'أنهيت — راجع عملي'}
+            <button type="button" disabled={!ready} onClick={submit} className={`flex-1 min-h-[52px] rounded-xl bg-gradient-to-r ${learner.theme.gradient} text-white font-black arabic-text disabled:opacity-40 flex items-center justify-center gap-2`}>
+              أنهيت — راجع عملي
             </button>
           ) : (
             <button type="button" onClick={onDone} className={`flex-1 min-h-[52px] rounded-xl bg-gradient-to-r ${learner.theme.gradient} text-white font-black arabic-text flex items-center justify-center gap-2`}>

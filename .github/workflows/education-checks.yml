@@ -12,7 +12,20 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: linda_e2e
+          POSTGRES_PASSWORD: e2e-admin-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d linda_e2e"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
     env:
       FAMILY_ACCOUNTS_ENABLED: 'false'
       TUTOR_REMOTE_ENABLED: 'false'
@@ -34,3 +47,16 @@ jobs:
         run: pnpm check
       - name: Build
         run: pnpm build
+      - name: Prepare disposable PostgreSQL with runtime-role RLS
+        env:
+          LINDA_E2E_DISPOSABLE: 'true'
+        run: node tests/e2e/prepare-database.mjs
+      - name: Install isolated browser test toolchain
+        run: |
+          python3 -m venv "$RUNNER_TEMP/linda-e2e"
+          "$RUNNER_TEMP/linda-e2e/bin/python" -m pip install --disable-pip-version-check playwright==1.58.0
+          "$RUNNER_TEMP/linda-e2e/bin/python" -m playwright install --with-deps chromium
+      - name: Standalone Node and Chromium end-to-end
+        env:
+          LINDA_E2E_DISPOSABLE: 'true'
+        run: '"$RUNNER_TEMP/linda-e2e/bin/python" tests/e2e/family-browser.py'

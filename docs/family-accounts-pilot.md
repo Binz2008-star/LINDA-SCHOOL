@@ -58,3 +58,18 @@ The prior tutor tests and new account/curriculum tests passed using the embedded
 - **Limit:** RLS is a second layer against accidental missing filters; a compromised runtime database credential can set an arbitrary actor context, and account/session/login tables still have broader privileges. It is not a complete tenant security boundary or consent system. Keep the pilot private, synthetic-only, and remote AI off. Do not invite real children yet.
 - Live Neon verification uses `tests/rls/verify-attempt-isolation.sql` as the dedicated non-owner `linda_app` role on **only** the empty test database. Fixtures always roll back in a subtransaction. The checks exercised no actor, both guardians, both learners, own insert, denied cross-family and guardian insert, and confirmed enforcement as the runtime role. The database remained empty. Separate SQL confirmed no residual identity context. The transaction helper's normal, error and fail-closed behavior was exercised with a simulated pool; Node/PGlite HTTP, typecheck/build and live browser/Node-to-Neon verification remain outstanding for this phase because the computer was unavailable. Do not mark the draft production-ready.
 - For rollback, first disable `FAMILY_ACCOUNTS_ENABLED`; do not downgrade the app while RLS is active because the prior runtime does not set context. Preserve the test schema and review any eventual minimum-privilege changes separately.
+
+## Standalone integration acceptance (no hosting dependency)
+
+The GitHub Actions check now provisions a disposable PostgreSQL 17 service named
+`linda_e2e`, runs both migrations as its administrator, then checks RLS and the
+synthetic fixture rollback under a dedicated non-owner runtime role. The browser
+test launches the built Node application on the CI runner's loopback address.
+Chromium exercises the real Arabic UI in desktop and mobile-sized contexts:
+guardian login, creation of two independent synthetic households, learner login,
+server grading, duplicate-attempt replay, reload persistence, guardian progress,
+cross-household denial, rejected cross-origin mutation and logout. It blocks
+non-local browser requests and disables the remote tutor. No live Neon credential
+or real-child record is required. The disposable CI service is discarded by the
+runner; this is not a deployment. Running the checks successfully does not establish
+network connectivity from any future hosted Node environment to Neon.
